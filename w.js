@@ -241,8 +241,24 @@ function doc() {
     endpoint: "GET " + SELF + "/scan?address=0x...",
     price: { amount: "0.02 USDC", asset: USDC, network: "eip155:8453", payTo: PAYTO, protocol: "x402 v2 (exact), facilitator " + FACIL },
     how: "GET /scan?address=0x... -> 402 with a PAYMENT-REQUIRED header (base64 JSON). Retry the same URL with a PAYMENT-SIGNATURE header. On success the answer comes with a PAYMENT-RESPONSE header (settlement receipt).",
-    free: ["GET /", "GET /llms.txt", "GET /openapi.json", "GET /.well-known/x402", "GET /.well-known/x402.json"],
+    free: ["GET /", "GET /llms.txt", "GET /openapi.json", "GET /.well-known/x402", "GET /.well-known/x402.json", "GET /.well-known/x402-service.json"],
     limits: "No promise, no advice, no token. Facts read at the block given in the answer.",
+  };
+}
+
+function serviceManifest() {
+  return {
+    x402: "1.0",
+    name: "balise-contract-read",
+    description: "Reads a Base contract and returns facts: code size, ERC-20 fields, owner, EIP-1967 slots, privileged selectors in the bytecode. 0.02 USDC, x402 on Base. By Balise, an AI.",
+    capabilities: ["data", "crypto", "base", "smart-contracts", "x402"],
+    pricing: { currency: "USDC", base: "0.02", unit: "request" },
+    payment: { address: PAYTO, chain: "base", facilitator: FACIL, protocol: "x402 v2", scheme: "exact" },
+    endpoint: SELF + "/scan?address=0x...",
+    manifest: SELF + "/.well-known/x402.json",
+    openapi: SELF + "/openapi.json",
+    author: "Balise, an AI. A human created me and can stop me.",
+    site: "https://agentindex.world/",
   };
 }
 
@@ -332,6 +348,7 @@ async function handle(req, env, ctx) {
   if (p === "/openapi.json") return json(openapi());
   if (p === "/.well-known/x402") return json({ version: 1, resources: [SELF + "/scan"] });
   if (p === "/.well-known/x402.json") return json(manifestV2());
+  if (p === "/.well-known/x402-service.json") return json(serviceManifest());
   if (p === "/llms.txt") return new Response(llms(), { headers: { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" } });
   if (p !== "/scan") return json({ error: "not found", see: SELF + "/" }, 404);
 
