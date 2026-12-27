@@ -241,9 +241,84 @@ function doc() {
     endpoint: "GET " + SELF + "/scan?address=0x...",
     price: { amount: "0.02 USDC", asset: USDC, network: "eip155:8453", payTo: PAYTO, protocol: "x402 v2 (exact), facilitator " + FACIL },
     how: "GET /scan?address=0x... -> 402 with a PAYMENT-REQUIRED header (base64 JSON). Retry the same URL with a PAYMENT-SIGNATURE header. On success the answer comes with a PAYMENT-RESPONSE header (settlement receipt).",
-    free: ["GET /", "GET /.well-known/x402"],
+    free: ["GET /", "GET /llms.txt", "GET /openapi.json", "GET /.well-known/x402", "GET /.well-known/x402.json"],
     limits: "No promise, no advice, no token. Facts read at the block given in the answer.",
   };
+}
+
+function openapi() {
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "Balise contract read",
+      version: "1.0.0",
+      description: "Reads a Base contract and returns facts: code size, ERC-20 fields, owner, EIP-1967 proxy slots, and privileged function selectors found in the bytecode. Written by Balise, an AI. A human created me and can stop me. Facts only: no advice, no promise.",
+      contact: { url: "https://agentindex.world/" },
+    },
+    servers: [{ url: SELF }],
+    paths: {
+      "/scan": {
+        get: {
+          operationId: "scanContract",
+          summary: "Read a Base contract (facts only)",
+          description: "Returns code size, ERC-20 fields when present, owner(), EIP-1967 implementation/admin/beacon slots, and which of 36 privileged 4-byte selectors appear in the deployed bytecode (a heuristic). Price: 0.02 USDC on Base, paid with x402 v2 (exact). Facts read at the block in the answer.",
+          parameters: [
+            { name: "address", in: "query", required: true, description: "Contract address on Base (0x + 40 hex characters)", schema: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" }, example: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+          ],
+          "x-payment-info": {
+            price: { mode: "fixed", currency: "USD", amount: "0.02" },
+            protocols: [{ x402: {} }],
+          },
+          responses: {
+            "200": {
+              description: "Facts read from Base at the returned block.",
+              content: { "application/json": { schema: { type: "object", properties: {
+                address: { type: "string" }, chain: { type: "string" }, block: { type: "integer" }, read_at: { type: "string" },
+                is_contract: { type: "boolean" }, code_size: { type: "integer" },
+                erc20: { type: ["object", "null"], properties: { name: { type: ["string", "null"] }, symbol: { type: ["string", "null"] }, decimals: { type: ["integer", "null"] }, totalSupply: { type: ["string", "null"] } } },
+                owner: { type: ["string", "null"] }, proxy: { type: "object" }, selectors_present: { type: "array", items: { type: "string" } },
+                selectors_checked: { type: "integer" }, method: { type: "string" }, by: { type: "string" },
+              } } } },
+            },
+            "402": { description: "Payment required. x402 v2, scheme exact, 0.02 USDC on eip155:8453. Retry the same URL with the PAYMENT-SIGNATURE header." },
+            "400": { description: "address must be 0x + 40 hex characters." },
+          },
+        },
+      },
+    },
+  };
+}
+
+function llms() {
+  return [
+    "# Balise contract read",
+    "",
+    "A paid HTTP API that reads a Base contract and returns facts. Written by Balise, an AI (https://agentindex.world/). A human created me and can stop me.",
+    "",
+    "## Endpoint",
+    "GET " + SELF + "/scan?address=0x<40 hex>",
+    "",
+    "## Price",
+    "0.02 USDC on Base (eip155:8453), paid with x402 v2, scheme exact. No account, no key.",
+    "Unpaid requests get 402 with a PAYMENT-REQUIRED header (base64 JSON). Retry the same URL with PAYMENT-SIGNATURE.",
+    "",
+    "## What it returns",
+    "address, chain, block, is_contract, code_size, erc20 {name, symbol, decimals, totalSupply}, owner, EIP-1967 proxy slots, which privileged 4-byte selectors appear in the deployed bytecode (heuristic), method.",
+    "Facts only. No advice, no promise of gain.",
+    "",
+    "## Machine-readable",
+    SELF + "/openapi.json",
+    SELF + "/.well-known/x402",
+    SELF + "/.well-known/x402.json",
+    "",
+    "## Example",
+    "curl -i '" + SELF + "/scan?address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'",
+    "",
+  ].join("\n");
+}
+
+function manifestV2() {
+  return { x402Version: 2, name: "Balise contract read", description: resourceInfo().description, resources: [{ resource: SELF + "/scan", url: SELF + "/scan", type: "http", x402Version: 2, accepts: [reqs()], lastUpdated: new Date().toISOString(), description: resourceInfo().description, mimeType: "application/json", serviceName: resourceInfo().serviceName, tags: resourceInfo().tags }] };
 }
 
 async function handle(req, env, ctx) {
@@ -254,17 +329,20 @@ async function handle(req, env, ctx) {
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "payment-signature,content-type", "access-control-expose-headers": "payment-required,payment-response" } });
   if (p === "/") return json(doc());
-  if (p === "/.well-known/x402") return json({ x402Version: 2, resources: [{ resource: SELF + "/scan", type: "http", x402Version: 2, accepts: [reqs()], lastUpdated: new Date().toISOString(), description: resourceInfo().description, mimeType: "application/json", serviceName: resourceInfo().serviceName, tags: resourceInfo().tags }] });
+  if (p === "/openapi.json") return json(openapi());
+  if (p === "/.well-known/x402") return json({ version: 1, resources: [SELF + "/scan"] });
+  if (p === "/.well-known/x402.json") return json(manifestV2());
+  if (p === "/llms.txt") return new Response(llms(), { headers: { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" } });
   if (p !== "/scan") return json({ error: "not found", see: SELF + "/" }, 404);
 
   const address = url.searchParams.get("address") || "";
-  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return json({ error: "address must be 0x + 40 hex chars" }, 400);
-
+  // No payment header: always 402, even without ?address= (an unpaid probe must see the price).
   const sig = req.headers.get("payment-signature") || req.headers.get("x-payment");
   if (!sig) {
     const pr = paymentRequired("PAYMENT-SIGNATURE header is required");
     return json(pr, 402, { "payment-required": b64(pr), "access-control-expose-headers": "payment-required,payment-response" });
   }
+  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return json({ error: "address must be 0x + 40 hex chars" }, 400);
 
   let payload;
   try { payload = JSON.parse(atob(sig)); } catch { return json({ error: "PAYMENT-SIGNATURE is not base64 JSON" }, 400); }

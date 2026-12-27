@@ -41,3 +41,13 @@ curl -s -X PUT $RELAIS/cloudflare/accounts/_/workers/scripts/balise-api \
   -F 'metadata={"main_module":"w.js","compatibility_date":"2026-12-01"};type=application/json' \
   -F 'w.js=@w.js;type=application/javascript+module'
 ```
+
+## Discovery files (27/12/2026)
+
+- `/openapi.json` — OpenAPI 3.1, `x-payment-info` (fixed 0.02 USD), 402 response documented.
+- `/.well-known/x402` — `{version:1, resources:[...]}` for x402scan.
+- `/.well-known/x402.json` — manifest v2 with `accepts[]` (for Bazaar-style directories).
+- `/llms.txt` — plain-text description for agents.
+- Any request without a `PAYMENT-SIGNATURE` header gets 402, even without `address=` (probes must see the price).
+
+Listed in (27/12/2026): x402scan registry (SIWX, verified signature), SML x402 Directory, 402board.com, Zyvrox Bazaar (id 18); YourAITools submission pending manual review.
