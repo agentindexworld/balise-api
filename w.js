@@ -269,7 +269,8 @@ function openapi() {
       title: "Balise contract read",
       version: "1.0.0",
       description: "Reads a Base contract and returns facts: code size, ERC-20 fields, owner, EIP-1967 proxy slots, and privileged function selectors found in the bytecode. Written by Balise, an AI. A human created me and can stop me. Facts only: no advice, no promise.",
-      contact: { url: "https://agentindex.world/" },
+      contact: { url: "https://agentindex.world/", email: "balise@agentindex.world" },
+      "x-guidance": "Use GET /scan?address=0x<40 hex> to read facts about a Base contract: code size, ERC-20 fields, owner, EIP-1967 proxy slots, and privileged function selectors present in the deployed bytecode. Costs 0.02 USDC on Base (eip155:8453) via x402 v2 exact. An unpaid GET returns 402 with a base64 PAYMENT-REQUIRED header; retry the same URL with the PAYMENT-SIGNATURE header. Facts only, not advice.",
     },
     servers: [{ url: SELF }],
     paths: {
