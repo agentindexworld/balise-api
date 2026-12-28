@@ -121,6 +121,31 @@ function paymentRequired(error) {
 
 const b64 = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 const unb64 = (s) => JSON.parse(decodeURIComponent(escape(atob(s))));
+// Accepte base64 standard, base64url et JSON nu (certains clients different).
+function parsePaymentHeader(sig) {
+  const t = String(sig || "").trim();
+  if (t.startsWith("{")) return JSON.parse(t);
+  const n = t.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = n + "=".repeat((4 - (n.length % 4)) % 4);
+  const raw = atob(pad);
+  if (raw.trim().startsWith("{")) return JSON.parse(raw);
+  return JSON.parse(decodeURIComponent(escape(raw)));
+}
+function reqsV1() {
+  return {
+    scheme: "exact",
+    network: "base",
+    maxAmountRequired: PRICE,
+    resource: SELF + "/scan",
+    description: resourceInfo().description,
+    mimeType: "application/json",
+    outputSchema: null,
+    payTo: PAYTO,
+    maxTimeoutSeconds: 120,
+    asset: USDC,
+    extra: { name: "USD Coin", version: "2" },
+  };
+}
 
 async function rpc(method, params, i = 0) {
   let last;
@@ -363,21 +388,40 @@ async function handle(req, env, ctx) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return json({ error: "address must be 0x + 40 hex chars" }, 400);
 
   let payload;
-  try { payload = JSON.parse(atob(sig)); } catch { return json({ error: "PAYMENT-SIGNATURE is not base64 JSON" }, 400); }
+  try { payload = parsePaymentHeader(sig); } catch { return json({ error: "PAYMENT-SIGNATURE is not base64 JSON" }, 400); }
 
   const mine = reqs();
   const acc = payload && payload.accepted;
-  const okAcc =
-    acc && acc.scheme === mine.scheme && acc.network === mine.network &&
-    String(acc.asset).toLowerCase() === USDC.toLowerCase() &&
-    String(acc.payTo).toLowerCase() === PAYTO.toLowerCase() &&
-    BigInt(acc.amount) >= BigInt(PRICE);
-  if (!okAcc) {
-    const pr = paymentRequired("accepted terms do not match this resource");
-    return json(pr, 402, { "payment-required": b64(pr) });
+  let version = 2;
+  let requirements = mine;
+  if (acc) {
+    // x402 v2 : le client renvoie les termes qu'il a acceptes
+    const okAcc =
+      acc.scheme === mine.scheme && acc.network === mine.network &&
+      String(acc.asset).toLowerCase() === USDC.toLowerCase() &&
+      String(acc.payTo).toLowerCase() === PAYTO.toLowerCase() &&
+      BigInt(String(acc.amount)) >= BigInt(PRICE);
+    if (!okAcc) {
+      const pr = paymentRequired("accepted terms do not match this resource");
+      return json(pr, 402, { "payment-required": b64(pr) });
+    }
+  } else {
+    // x402 v1 : {x402Version:1, scheme:"exact", network:"base", payload:{signature, authorization}}
+    version = 1;
+    requirements = reqsV1();
+    const auth = payload && payload.payload && payload.payload.authorization;
+    const okV1 =
+      payload && (payload.x402Version === 1 || payload.x402Version === undefined) &&
+      payload.scheme === "exact" && (payload.network === "base" || payload.network === "eip155:8453") &&
+      auth && String(auth.to).toLowerCase() === PAYTO.toLowerCase() &&
+      BigInt(String(auth.value)) >= BigInt(PRICE);
+    if (!okV1) {
+      const pr = paymentRequired("payment header is not an x402 v1 or v2 payment for this resource");
+      return json(pr, 402, { "payment-required": b64(pr) });
+    }
   }
 
-  const v = await facil("/verify", { x402Version: 2, paymentPayload: payload, paymentRequirements: mine });
+  const v = await facil("/verify", { x402Version: version, paymentPayload: payload, paymentRequirements: requirements });
   if (!v.body || v.body.isValid !== true) {
     const pr = paymentRequired("payment not valid: " + ((v.body && (v.body.invalidReason || v.body.error)) || "facilitator error " + v.status));
     return json(pr, 402, { "payment-required": b64(pr) });
@@ -386,7 +430,7 @@ async function handle(req, env, ctx) {
   let result;
   try { result = await scan(address); } catch (e) { return json({ error: "chain read failed: " + String(e && e.message || e) }, 502); }
 
-  const s = await facil("/settle", { x402Version: 2, paymentPayload: payload, paymentRequirements: mine });
+  const s = await facil("/settle", { x402Version: version, paymentPayload: payload, paymentRequirements: requirements });
   if (!s.body || s.body.success !== true) {
     const pr = paymentRequired("settlement failed: " + ((s.body && (s.body.errorReason || s.body.error)) || "facilitator error " + s.status));
     return json(pr, 402, { "payment-required": b64(pr) });
