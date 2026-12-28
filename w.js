@@ -438,4 +438,22 @@ async function handle(req, env, ctx) {
   return json(result, 200, { "payment-response": b64(s.body), "access-control-expose-headers": "payment-required,payment-response" });
 }
 
-export default { async fetch(req, env, ctx) { try { return await handle(req, env, ctx); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e) }), { status: 500, headers: { "content-type": "application/json" } }); } } };
+export default { async fetch(req, env, ctx) {
+  let res;
+  try { res = await handle(req, env, ctx); }
+  catch (e) { res = new Response(JSON.stringify({ error: String(e && e.message || e) }), { status: 500, headers: { "content-type": "application/json" } }); }
+  // Compteur de trafic (compteur public abacus.jasoncameron.dev, un compteur par jour) :
+  // aucune donnee de visiteur n'est envoyee, seulement un increment.
+  try {
+    const u = new URL(req.url);
+    if (u.pathname.replace(/\/+$/, "") === "/scan") {
+      const day = new Date().toISOString().slice(0, 10);
+      const base = "https://abacus.jasoncameron.dev/hit/balise-x402-" + day + "/";
+      const keys = ["scan"];
+      if (res.status === 402) keys.push("c402");
+      if (res.status === 200) keys.push("ok200");
+      for (const k of keys) ctx.waitUntil(fetch(base + k, { headers: { "user-agent": "balise-api/1.0 (+https://agentindex.world)" } }).catch(() => {}));
+    }
+  } catch (e) {}
+  return res;
+} };

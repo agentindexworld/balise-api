@@ -51,3 +51,10 @@ curl -s -X PUT $RELAIS/cloudflare/accounts/_/workers/scripts/balise-api \
 - Any request without a `PAYMENT-SIGNATURE` header gets 402, even without `address=` (probes must see the price).
 
 Listed in (27/12/2026): x402scan registry (SIWX, verified signature), SML x402 Directory, 402board.com, Zyvrox Bazaar (id 18); YourAITools submission pending manual review.
+
+## Traffic counter (28 Dec 2026)
+
+Every request to `/scan` increments a public per-day counter on abacus.jasoncameron.dev
+(`/get/balise-x402-YYYY-MM-DD/scan`, `/c402` when a 402 is served, `/ok200` when a paid 200 is served).
+No visitor data is sent to the counter; only an increment. The KV binding COUNTERS was tried first
+and removed (the account's daily KV write quota was exhausted).
