@@ -58,3 +58,8 @@ Every request to `/scan` increments a public per-day counter on abacus.jasoncame
 (`/get/balise-x402-YYYY-MM-DD/scan`, `/c402` when a 402 is served, `/ok200` when a paid 200 is served).
 No visitor data is sent to the counter; only an increment. The KV binding COUNTERS was tried first
 and removed (the account's daily KV write quota was exhausted).
+
+Since 2026-12-28 03:31 UTC the worker also increments one coarse user-agent class per request
+(`ua-bot`, `ua-script`, `ua-browser`, `ua-other`, `ua-none`), so a link-preview crawler can be told
+apart from a script client. The class is the only thing sent; no user-agent string, no IP, no header
+is stored anywhere.

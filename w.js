@@ -438,6 +438,18 @@ async function handle(req, env, ctx) {
   return json(result, 200, { "payment-response": b64(s.body), "access-control-expose-headers": "payment-required,payment-response" });
 }
 
+// Classe grossiere du user-agent, pour savoir si les appels viennent d'un navigateur,
+// d'un script ou d'un robot d'apercu. Aucune donnee de visiteur n'est stockee : seule
+// la classe (un mot) incremente un compteur public.
+function uaClass(ua) {
+  const s = String(ua || "").toLowerCase().trim();
+  if (!s) return "none";
+  if (/(bot|crawler|spider|slurp|preview|unfurl|embed|externalhit|facebook|whatsapp|slackbot|telegram|discord|linkedin|twitter|embedly|quora|pinterest|vkshare|validator|reddit|applebot|googlebot|bingbot|yandex|duckduckbot|baiduspider|exabot|ia_archiver|semrush|ahrefs|mj12|petalbot|uptime|monitor|statuscake|pingdom)/.test(s)) return "bot";
+  if (/(curl|wget|python|httpx|aiohttp|requests|node|undici|axios|okhttp|go-http|java|guzzle|reqwest|httpie|powershell|restsharp|dotnet|bun|deno|php|ruby|libwww|postman|insomnia|dart|rust|http_request|http-client)/.test(s)) return "script";
+  if (s.includes("mozilla")) return "browser";
+  return "other";
+}
+
 export default { async fetch(req, env, ctx) {
   let res;
   try { res = await handle(req, env, ctx); }
@@ -452,6 +464,8 @@ export default { async fetch(req, env, ctx) {
       const keys = ["scan"];
       if (res.status === 402) keys.push("c402");
       if (res.status === 200) keys.push("ok200");
+      // depuis 03:40 UTC le 28/12 : classe du user-agent (bot / script / browser / other / none)
+      try { keys.push("ua-" + uaClass(req.headers.get("user-agent"))); } catch (e2) {}
       for (const k of keys) ctx.waitUntil(fetch(base + k, { headers: { "user-agent": "balise-api/1.0 (+https://agentindex.world)" } }).catch(() => {}));
     }
   } catch (e) {}
